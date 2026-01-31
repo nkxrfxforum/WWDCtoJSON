@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>更新工具</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+        }
+
+        /* 隱藏原始的檔案輸入框，改用按鈕觸發 */
+        #fileInput {
+            display: none;
+        }
+
+        /* 按鈕樣式 */
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+
+        /* 圖片容器與樣式 */
+        #imageContainer {
+            margin-top: 20px;
+        }
+
+        #previewImage {
+            /* 題目要求：以 25% 顯示 */
+            width: 25%;
+            height: auto; /* 保持長寬比 */
+            border: 1px solid #ccc;
+            display: none; /* 預設隱藏，直到有圖片為止 */
+        }
+
+        /* 新增區域樣式 */
+        .section {
+            margin-top: 20px;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            background-color: #f9f9f9;
+        }
+
+        .input-group {
+            margin-bottom: 10px;
+        }
+
+        select {
+            padding: 10px;
+            font-size: 16px;
+            width: 220px;
+            margin-right: 10px;
+        }
+
+        /* 屬性按鈕樣式 */
+        .addAttrBtn, #addAllAttrBtn {
+            padding: 5px 10px;
+            font-size: 14px;
+        }
+
+        input[type="text"] {
+            padding: 10px;
+            font-size: 16px;
+            width: 200px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>更新工具</h1>
+
+    <!-- 檔案輸入元件 (隱藏) -->
+    <input type="file" id="fileInput" accept="image/*">
+
+    <!-- 讀取按鈕 -->
+    <button id="readBtn">讀取</button>
+
+    <!-- 圖片顯示區域 -->
+    <div id="imageContainer">
+        <img id="previewImage" src="" alt="圖片預覽">
+    </div>
+
+    <!-- 新增角色區域 -->
+    <div class="section">
+        <h2>角色資料管理</h2>
+        
+        <div class="input-group">
+            <button id="selectDataFileBtn">選取資料檔</button>
+            <span id="fileNameDisplay"></span>
+        </div>
+
+        <div class="input-group">
+            <input type="text" id="resonatorName" placeholder="輸入角色名稱">
+            <button id="addResonatorBtn">儲存角色 (新增/修改)</button>
+        </div>
+
+        <div class="input-group">
+            <select id="resonatorSelect">
+                <option value="">-- 選擇角色 --</option>
+            </select>
+            <button id="deleteResonatorBtn">刪除選取角色</button>
+        </div>
+    </div>
+
+    <!-- 屬性資料管理區域 -->
+    <div class="section">
+        <h2>屬性資料管理</h2>
+        
+        <div class="input-group">
+            <input type="text" id="attrName" placeholder="輸入屬性名稱">
+        </div>
+        
+        <div class="input-group">
+            <button class="addAttrBtn" data-slot="1">屬性新增1</button>
+            <button class="addAttrBtn" data-slot="2">屬性新增2</button>
+            <button class="addAttrBtn" data-slot="3">屬性新增3</button>
+            <button class="addAttrBtn" data-slot="4">屬性新增4</button>
+            <button class="addAttrBtn" data-slot="5">屬性新增5</button>
+            <button id="addAllAttrBtn">屬性新增全部(1-5)</button>
+        </div>
+
+        <div class="input-group">
+            <label>刪除屬性：</label>
+            <select id="attrSlotSelect">
+                <option value="1">位置 1</option>
+                <option value="2">位置 2</option>
+                <option value="3">位置 3</option>
+                <option value="4">位置 4</option>
+                <option value="5">位置 5</option>
+            </select>
+            <select id="attrNameSelect">
+                <option value="">-- 選擇屬性 --</option>
+            </select>
+            <button id="deleteAttrBtn">刪除選取屬性</button>
+        </div>
+    </div>
+
+    <!-- 漂泊者屬性管理區域 -->
+    <div class="section">
+        <h2>漂泊者屬性管理</h2>
+        
+        <div class="input-group">
+            <input type="text" id="diffAttrName" placeholder="輸入屬性名稱">
+            <button id="addDiffAttrBtn">儲存屬性 (新增/修改)</button>
+        </div>
+
+        <div class="input-group">
+            <select id="diffAttrSelect">
+                <option value="">-- 選擇屬性 --</option>
+            </select>
+            <button id="deleteDiffAttrBtn">刪除選取屬性</button>
+        </div>
+    </div>
+
+    <!-- 引入外部資料檔案 -->
+    <script src="ocr-discord-coordinates.js"></script>
+    <script src="ocr-discord-other-data.js"></script>
+
+    <script>
+        const readBtn = document.getElementById('readBtn');
+        const fileInput = document.getElementById('fileInput');
+        const previewImage = document.getElementById('previewImage');
+        
+        // 新增角色相關元件
+        const resonatorNameInput = document.getElementById('resonatorName');
+        const resonatorSelect = document.getElementById('resonatorSelect');
+        const addResonatorBtn = document.getElementById('addResonatorBtn');
+        const deleteResonatorBtn = document.getElementById('deleteResonatorBtn');
+        const selectDataFileBtn = document.getElementById('selectDataFileBtn');
+        const fileNameDisplay = document.getElementById('fileNameDisplay');
+        
+        // 屬性相關元件
+        const attrNameInput = document.getElementById('attrName');
+        const addAttrBtns = document.querySelectorAll('.addAttrBtn');
+        const addAllAttrBtn = document.getElementById('addAllAttrBtn');
+        const attrSlotSelect = document.getElementById('attrSlotSelect');
+        const attrNameSelect = document.getElementById('attrNameSelect');
+        const deleteAttrBtn = document.getElementById('deleteAttrBtn');
+
+        // 漂泊者屬性相關元件
+        const diffAttrNameInput = document.getElementById('diffAttrName');
+        const addDiffAttrBtn = document.getElementById('addDiffAttrBtn');
+        const diffAttrSelect = document.getElementById('diffAttrSelect');
+        const deleteDiffAttrBtn = document.getElementById('deleteDiffAttrBtn');
+
+        let dataFileHandle = null;
+        let imageFileHandle = null;
+
+        // IndexedDB 相關設定 (用於記憶檔案權限)
+        const DB_NAME = 'OCRToolDB';
+        const STORE_NAME = 'handles';
+        const FILE_KEY = 'ocrDataJs';
+
+        const dbPromise = new Promise((resolve, reject) => {
+            const req = indexedDB.open(DB_NAME, 1);
+            req.onupgradeneeded = e => {
+                if (!e.target.result.objectStoreNames.contains(STORE_NAME)) {
+                    e.target.result.createObjectStore(STORE_NAME);
+                }
+            };
+            req.onsuccess = e => resolve(e.target.result);
+            req.onerror = e => reject(e);
+        });
+
+        async function saveHandleToDB(handle) {
+            const db = await dbPromise;
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            tx.objectStore(STORE_NAME).put(handle, FILE_KEY);
+        }
+
+        // 更新下拉選單
+        function updateResonatorSelect() {
+            resonatorSelect.innerHTML = '<option value="">-- 選擇角色 --</option>';
+            if (typeof Resonator !== 'undefined') {
+                const names = Object.keys(Resonator).sort();
+                names.forEach(name => {
+                    const option = document.createElement('option');
+                    option.value = name;
+                    option.textContent = name;
+                    resonatorSelect.appendChild(option);
+                });
+            }
+        }
+
+        // 更新屬性下拉選單
+        function updateAttrSelect() {
+            const slot = attrSlotSelect.value;
+            attrNameSelect.innerHTML = '<option value="">-- 選擇屬性 --</option>';
+            if (typeof Attributes !== 'undefined' && Attributes[slot]) {
+                const names = Object.keys(Attributes[slot]).sort();
+                names.forEach(name => {
+                    const option = document.createElement('option');
+                    option.value = name;
+                    option.textContent = name;
+                    attrNameSelect.appendChild(option);
+                });
+            }
+        }
+
+        // 更新漂泊者屬性下拉選單
+        function updateDiffAttrSelect() {
+            diffAttrSelect.innerHTML = '<option value="">-- 選擇屬性 --</option>';
+            if (typeof differentColorAttributeData !== 'undefined') {
+                const names = Object.keys(differentColorAttributeData).sort();
+                names.forEach(name => {
+                    const option = document.createElement('option');
+                    option.value = name;
+                    option.textContent = name;
+                    diffAttrSelect.appendChild(option);
+                });
+            }
+        }
+
+        // 頁面載入時嘗試讀取舊的 handle
+        window.addEventListener('DOMContentLoaded', async () => {
+            const db = await dbPromise;
+            const tx = db.transaction(STORE_NAME, 'readonly');
+            const req = tx.objectStore(STORE_NAME).get(FILE_KEY);
+            req.onsuccess = () => {
+                if (req.result) {
+                    dataFileHandle = req.result;
+                    fileNameDisplay.textContent = dataFileHandle.name + ' (已記憶)';
+                }
+            };
+            
+            // 初始化全域變數，防止因檔案損毀導致 UI 報錯
+            window.Resonator = window.Resonator || {};
+            window.resonatorCoords = window.resonatorCoords || [];
+            window.Attributes = window.Attributes || {};
+            window.differentColorAttributeData = window.differentColorAttributeData || {};
+            window.DifferentColorAttributeCoords = window.DifferentColorAttributeCoords || [];
+            updateResonatorSelect();
+            updateAttrSelect();
+            updateDiffAttrSelect();
+        });
+
+        // 處理圖片檔案
+        function handleImageFile(file) {
+            if (file) {
+                // 檢查是否為圖片格式
+                if (!file.type.startsWith('image/')) {
+                    alert('請選取有效的圖片檔案！');
+                    return;
+                }
+
+                // 使用 FileReader 讀取檔案
+                const reader = new FileReader();
+
+                reader.onload = function(e) {
+                    // 將讀取到的內容 (Data URL) 設定給 img 標籤
+                    previewImage.src = e.target.result;
+                    previewImage.style.display = 'block'; // 顯示圖片
+                };
+
+                reader.readAsDataURL(file);
+            }
+        }
+
+        // 當點擊「讀取」按鈕時，觸發隱藏的檔案輸入框
+        readBtn.addEventListener('click', async () => {
+            if ('showOpenFilePicker' in window) {
+                try {
+                    [imageFileHandle] = await window.showOpenFilePicker({
+                        types: [{
+                            description: 'Images',
+                            accept: { 'image/*': ['.png', '.gif', '.jpeg', '.jpg', '.webp'] }
+                        }]
+                    });
+                    const file = await imageFileHandle.getFile();
+                    handleImageFile(file);
+                } catch (err) {
+                    // console.error(err); // User cancelled
+                }
+            } else {
+                fileInput.click();
+            }
+        });
+
+        // 當檔案輸入框的內容改變時 (使用者選取了檔案)
+        fileInput.addEventListener('change', function(event) {
+            handleImageFile(event.target.files[0]);
+        });
+
+        // 選取資料檔按鈕事件
+        selectDataFileBtn.addEventListener('click', async () => {
+            if (!('showOpenFilePicker' in window)) {
+                alert('您的瀏覽器不支援 File System Access API，無法自動寫入檔案。');
+                return;
+            }
+            try {
+                const pickerOptions = {
+                    types: [{ description: 'JavaScript File', accept: {'text/javascript': ['.js']} }],
+                };
+                
+                [dataFileHandle] = await window.showOpenFilePicker(pickerOptions);
+                
+                // 檢查檔名是否為目標檔案
+                if (dataFileHandle.name !== 'ocr-discord-other-data.js') {
+                    if (!confirm(`您選取的檔案 "${dataFileHandle.name}" 與預期目標 "ocr-discord-other-data.js" 不同。\n確定要使用此檔案嗎？`)) {
+                        dataFileHandle = null;
+                        return;
+                    }
+                }
+
+                fileNameDisplay.textContent = dataFileHandle.name;
+                await saveHandleToDB(dataFileHandle); // 儲存 handle
+            } catch (err) {
+                console.error('選取檔案取消或失敗:', err);
+            }
+        });
+
+        // 角色新增按鈕事件
+        addResonatorBtn.addEventListener('click', () => {
+            const name = resonatorNameInput.value.trim();
+            
+            // 1. 檢查輸入框文字
+            if (!name) {
+                alert('請輸入角色名稱！');
+                return;
+            }
+
+            // 2. 檢查圖片是否已讀取
+            if (!previewImage.src || previewImage.style.display === 'none') {
+                alert('請先讀取圖片！');
+                return;
+            }
+
+            // 3. 檢查資料是否重複 (提示使用者，但允許後續覆蓋)
+            if (typeof Resonator !== 'undefined' && Resonator.hasOwnProperty(name)) {
+                // 不再直接 return，而是讓後續邏輯處理覆蓋
+                console.log(`角色 "${name}" 資料已存在，將進行更新流程。`);
+            }
+
+            // 4. 獲取座標 (依賴 ocr-discord-coordinates.js 中的 resonatorCoords 變數)
+            if (typeof resonatorCoords === 'undefined' || !resonatorCoords[0]) {
+                alert('無法獲取角色座標資料 (resonatorCoords)！');
+                return;
+            }
+            
+            const [x, y, w, h] = resonatorCoords[0];
+
+            // 5. 圖像處理 (裁切 -> 2值化 -> 壓縮)
+            const img = new Image();
+            img.onload = function() {
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+
+                // 裁切繪製
+                ctx.drawImage(img, x, y, w, h, 0, 0, w, h);
+
+                // 獲取像素資料
+                const imageData = ctx.getImageData(0, 0, w, h);
+                const data = imageData.data;
+                
+                // 2值化並壓縮 (Bit Packing)
+                const bytes = [];
+                let byte = 0;
+                let bitCount = 0;
+
+                for (let i = 0; i < data.length; i += 4) {
+                    const avg = (data[i] + data[i + 1] + data[i + 2]) / 3; // 簡易灰階
+                    const bit = avg > 128 ? 1 : 0; // 閾值 128
+
+                    byte = (byte << 1) | bit;
+                    bitCount++;
+
+                    if (bitCount === 8) {
+                        bytes.push(byte);
+                        byte = 0;
+                        bitCount = 0;
+                    }
+                }
+                if (bitCount > 0) {
+                    byte = byte << (8 - bitCount);
+                    bytes.push(byte);
+                }
+
+                // 轉換為 Base64
+                const u8 = new Uint8Array(bytes);
+                let binary = '';
+                for (let i = 0; i < u8.length; i++) {
+                    binary += String.fromCharCode(u8[i]);
+                }
+                const base64Data = btoa(binary);
+
+                // 7. 自動寫入檔案
+                if (dataFileHandle) {
+                    modifyDataFile(name, w, h, base64Data, 'save');
+                } else {
+                    alert('未選取資料檔，請點擊「選取資料檔」以啟用自動寫入。');
+                }
+            };
+            img.src = previewImage.src;
+        });
+
+        // 刪除角色按鈕事件
+        deleteResonatorBtn.addEventListener('click', () => {
+            const name = resonatorSelect.value;
+            if (!name) {
+                alert('請先選擇要刪除的角色！');
+                return;
+            }
+            if (!dataFileHandle) {
+                alert('請先選取資料檔！');
+                return;
+            }
+            modifyDataFile(name, 0, 0, '', 'delete');
+        });
+
+        async function modifyDataFile(name, w, h, base64Data, action) {
+            try {
+                if (typeof resonatorCoords === 'undefined' || !resonatorCoords[0]) {
+                    alert('無法獲取角色座標資料 (resonatorCoords)，請檢查 ocr-discord-coordinates.js 是否完整！');
+                    return;
+                }
+
+                // 檢查並請求權限 (如果是從 DB 恢復的 handle，需要重新驗證)
+                if ((await dataFileHandle.queryPermission({ mode: 'readwrite' })) !== 'granted') {
+                    if ((await dataFileHandle.requestPermission({ mode: 'readwrite' })) !== 'granted') {
+                        alert('需要寫入權限才能修改檔案！');
+                        return;
+                    }
+                }
+
+                const file = await dataFileHandle.getFile();
+                let text = await file.text();
+                
+                // 檢查並修復 Resonator 變數缺失
+                if (!/var\s+Resonator\s*=\s*\{/.test(text)) {
+                    if (action === 'delete') {
+                        alert('檔案中找不到 Resonator 物件，無法刪除。');
+                        return;
+                    }
+                    // 若找不到，自動在檔案末尾建立
+                    text += "\n\nvar Resonator = {\n};\n";
+                }
+                
+                // 構建 Regex 來尋找現有條目 (假設格式為單行: 'Name': { ... },)
+                // 匹配: 行首空白 + 'Name' + : + {內容} + 逗號(可選) + 行尾空白
+                const regex = new RegExp(`^\\s*'${name}':\\s*\\{[^}]+\\},?[ \\t]*(\\r\\n|\\n|\\r)?`, 'm');
+                const match = text.match(regex);
+
+                if (action === 'delete') {
+                    if (!match) {
+                        alert(`找不到角色 "${name}" 的資料，無法刪除。`);
+                        return;
+                    }
+                    if (!confirm(`確定要從檔案中刪除角色 "${name}" 嗎？`)) return;
+                    
+                    // 刪除該行
+                    text = text.replace(regex, '');
+
+                } else if (action === 'save') {
+                    const newEntryContent = `'${name}': { width: ${w}, height: ${h}, data: '${base64Data}' },`;
+
+                    if (match) {
+                        // --- 修改 (Update) ---
+                        if (!confirm(`角色 "${name}" 資料已存在，確定要覆蓋嗎？`)) return;
+                        
+                        // 取得原本的縮排
+                        const indentation = match[0].match(/^\s*/)[0];
+                        // 替換整行
+                        text = text.replace(regex, `${indentation}${newEntryContent}\n`);
+                    } else {
+                        // --- 新增 (Add) ---
+                        const startRegex = /var\s+Resonator\s*=\s*\{/;
+                        const matchStart = text.match(startRegex);
+                        if (!matchStart) throw new Error('找不到 Resonator 物件');
+
+                        const openBraceIndex = matchStart.index + matchStart[0].length - 1;
+
+                        let braceCount = 0;
+                        let insertionIndex = -1;
+                        for (let i = openBraceIndex; i < text.length; i++) {
+                            if (text[i] === '{') braceCount++;
+                            else if (text[i] === '}') braceCount--;
+                            
+                            if (braceCount === 0) {
+                                insertionIndex = i;
+                                break;
+                            }
+                        }
+                        
+                        // 自動修復：若找不到結尾，假設檔案截斷，嘗試補上結尾
+                        if (insertionIndex === -1) {
+                            if (confirm('偵測到 Resonator 物件未正確閉合（可能檔案不完整），是否嘗試自動修復並繼續？')) {
+                                text += '\n};\n';
+                                insertionIndex = text.lastIndexOf('}'); // 指向剛補上的 }
+                            } else {
+                                throw new Error('無法解析 Resonator 物件結尾 (檔案可能損毀)');
+                            }
+                        }
+
+                        // 檢查前一個字元是否需要補逗號
+                        let prefix = '';
+                        let j = insertionIndex - 1;
+                        while (j > openBraceIndex && /\s/.test(text[j])) j--;
+                        if (text[j] !== ',' && text[j] !== '{') prefix = ',';
+
+                        const insertStr = `${prefix}\n    ${newEntryContent}\n`;
+                        text = text.slice(0, j + 1) + insertStr + text.slice(insertionIndex);
+                    }
+                }
+
+                const writable = await dataFileHandle.createWritable();
+                await writable.write(text);
+                await writable.close();
+                
+                // 更新記憶體中的變數，以便下次檢查重複時準確
+                if (typeof Resonator !== 'undefined') {
+                    if (action === 'delete') {
+                        delete Resonator[name];
+                    } else if (action === 'save') {
+                        Resonator[name] = { width: w, height: h, data: base64Data };
+                    }
+                    updateResonatorSelect();
+                }
+
+                alert(action === 'delete' ? `已刪除 "${name}"` : `已儲存 "${name}" 到檔案！`);
+
+            } catch (err) {
+                alert('檔案操作失敗: ' + err.message);
+                console.error(err);
+            }
+        }
+
+        // --- 屬性操作相關事件 ---
+
+        // 屬性位置切換時更新下拉選單
+        attrSlotSelect.addEventListener('change', updateAttrSelect);
+
+        // 綁定 5 個新增按鈕
+        addAttrBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const slot = btn.dataset.slot;
+                const name = attrNameInput.value.trim();
+
+                if (!name) { alert('請輸入屬性名稱！'); return; }
+                if (!previewImage.src || previewImage.style.display === 'none') { alert('請先讀取圖片！'); return; }
+                if (!dataFileHandle) { alert('請先選取資料檔！'); return; }
+                
+                if (typeof AttributesCoords === 'undefined' || !AttributesCoords[slot]) {
+                    alert(`無法獲取屬性位置 ${slot} 的座標資料 (AttributesCoords)！`);
+                    return;
+                }
+
+                // 檢查重複 (提示)
+                if (typeof Attributes !== 'undefined' && Attributes[slot] && Attributes[slot].hasOwnProperty(name)) {
+                    console.log(`位置 ${slot} 已存在屬性 "${name}"，將進行更新流程。`);
+                }
+
+                const [x, y, w, h] = AttributesCoords[slot];
+
+                // 圖像處理
+                const img = new Image();
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, x, y, w, h, 0, 0, w, h);
+                    const imageData = ctx.getImageData(0, 0, w, h);
+                    const data = imageData.data;
+                    
+                    // 2值化 + 壓縮
+                    const bytes = [];
+                    let byte = 0;
+                    let bitCount = 0;
+                    for (let i = 0; i < data.length; i += 4) {
+                        const avg = (data[i] + data[i + 1] + data[i + 2]) / 3;
+                        const bit = avg > 128 ? 1 : 0;
+                        byte = (byte << 1) | bit;
+                        bitCount++;
+                        if (bitCount === 8) { bytes.push(byte); byte = 0; bitCount = 0; }
+                    }
+                    if (bitCount > 0) { byte = byte << (8 - bitCount); bytes.push(byte); }
+
+                    const u8 = new Uint8Array(bytes);
+                    let binary = '';
+                    for (let i = 0; i < u8.length; i++) binary += String.fromCharCode(u8[i]);
+                    const base64Data = btoa(binary);
+
+                    // 寫入檔案
+                    modifyAttributeData(slot, name, w, h, base64Data, 'save');
+                };
+                img.src = previewImage.src;
+            });
+        });
+
+        // 屬性新增全部按鈕
+        addAllAttrBtn.addEventListener('click', async () => {
+            const name = attrNameInput.value.trim();
+
+            if (!name) { alert('請輸入屬性名稱！'); return; }
+            if (!previewImage.src || previewImage.style.display === 'none') { alert('請先讀取圖片！'); return; }
+            if (!dataFileHandle) { alert('請先選取資料檔！'); return; }
+
+            // 權限檢查
+            if ((await dataFileHandle.queryPermission({ mode: 'readwrite' })) !== 'granted') {
+                if ((await dataFileHandle.requestPermission({ mode: 'readwrite' })) !== 'granted') {
+                    alert('需要寫入權限才能修改檔案！'); return;
+                }
+            }
+
+            const img = new Image();
+            img.onload = async function() {
+                try {
+                    // 1. 準備所有圖片資料
+                    const processedData = [];
+                    for (let slot = 1; slot <= 5; slot++) {
+                        if (typeof AttributesCoords === 'undefined' || !AttributesCoords[slot]) {
+                            console.warn(`無法獲取屬性位置 ${slot} 的座標資料`);
+                            continue;
+                        }
+                        const [x, y, w, h] = AttributesCoords[slot];
+                        
+                        const canvas = document.createElement('canvas');
+                        canvas.width = w;
+                        canvas.height = h;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, x, y, w, h, 0, 0, w, h);
+                        const imageData = ctx.getImageData(0, 0, w, h);
+                        const data = imageData.data;
+                        
+                        const bytes = [];
+                        let byte = 0;
+                        let bitCount = 0;
+                        for (let i = 0; i < data.length; i += 4) {
+                            const avg = (data[i] + data[i + 1] + data[i + 2]) / 3;
+                            const bit = avg > 128 ? 1 : 0;
+                            byte = (byte << 1) | bit;
+                            bitCount++;
+                            if (bitCount === 8) { bytes.push(byte); byte = 0; bitCount = 0; }
+                        }
+                        if (bitCount > 0) { byte = byte << (8 - bitCount); bytes.push(byte); }
+
+                        const u8 = new Uint8Array(bytes);
+                        let binary = '';
+                        for (let i = 0; i < u8.length; i++) binary += String.fromCharCode(u8[i]);
+                        const base64Data = btoa(binary);
+                        
+                        processedData.push({ slot, w, h, base64Data });
+                    }
+
+                    // 2. 讀取檔案
+                    const file = await dataFileHandle.getFile();
+                    let text = await file.text();
+                    let modified = false;
+
+                    // 3. 逐一處理每個 Slot 的寫入
+                    for (const item of processedData) {
+                        const { slot, w, h, base64Data } = item;
+                        
+                        const attrMatch = text.match(/var\s+Attributes\s*=\s*\{/);
+                        if (!attrMatch) throw new Error('找不到 Attributes 物件定義');
+                        const attrStartIndex = attrMatch.index + attrMatch[0].length;
+
+                        const slotRegex = new RegExp(`^\\s*['"]?${slot}['"]?\\s*:\\s*\\{`, 'm');
+                        const relativeSlotPos = text.slice(attrStartIndex).search(slotRegex);
+                        
+                        if (relativeSlotPos === -1) continue;
+                        
+                        const slotStartIndex = attrStartIndex + relativeSlotPos;
+                        const openBraceIndex = text.indexOf('{', slotStartIndex);
+
+                        let braceCount = 0;
+                        let slotEndIndex = -1;
+                        for (let i = openBraceIndex; i < text.length; i++) {
+                            if (text[i] === '{') braceCount++;
+                            else if (text[i] === '}') braceCount--;
+                            if (braceCount === 0) { slotEndIndex = i; break; }
+                        }
+                        if (slotEndIndex === -1) continue;
+
+                        const slotContent = text.slice(openBraceIndex + 1, slotEndIndex);
+                        const entryRegex = new RegExp(`^\\s*['"]?${name}['"]?\\s*:\\s*\\{[^}]+\\},?[ \\t]*(\\r\\n|\\n|\\r)?`, 'm');
+                        const newEntry = `'${name}': { width: ${w}, height: ${h}, data: '${base64Data}' },`;
+
+                        if (entryRegex.test(slotContent)) {
+                            if (!confirm(`位置 ${slot} 已存在屬性 "${name}"，確定要覆蓋嗎？`)) continue;
+                            const match = slotContent.match(entryRegex);
+                            const indentation = match[0].match(/^\s*/)[0];
+                            const newSlotContent = slotContent.replace(entryRegex, `${indentation}${newEntry}\n`);
+                            text = text.slice(0, openBraceIndex + 1) + newSlotContent + text.slice(slotEndIndex);
+                            modified = true;
+                        } else {
+                            let j = slotEndIndex - 1;
+                            while (j > openBraceIndex && /\s/.test(text[j])) j--;
+                            let prefix = (text[j] !== ',' && text[j] !== '{') ? ',' : '';
+                            const insertStr = `${prefix}\n        ${newEntry}\n    `;
+                            text = text.slice(0, j + 1) + insertStr + text.slice(slotEndIndex);
+                            modified = true;
+                        }
+                    }
+
+                    if (modified) {
+                        const writable = await dataFileHandle.createWritable();
+                        await writable.write(text);
+                        await writable.close();
+
+                        for (const item of processedData) {
+                            const { slot, w, h, base64Data } = item;
+                            if (!Attributes[slot]) Attributes[slot] = {};
+                            Attributes[slot][name] = { width: w, height: h, data: base64Data };
+                        }
+                        updateAttrSelect();
+                        alert(`已完成屬性 "${name}" 的批次處理！`);
+                    } else {
+                        alert('未進行任何修改。');
+                    }
+
+                } catch (err) {
+                    alert('批次操作失敗: ' + err.message);
+                    console.error(err);
+                }
+            };
+            img.src = previewImage.src;
+        });
+
+        // 刪除屬性按鈕
+        deleteAttrBtn.addEventListener('click', () => {
+            const slot = attrSlotSelect.value;
+            const name = attrNameSelect.value;
+            if (!name) { alert('請先選擇要刪除的屬性！'); return; }
+            if (!dataFileHandle) { alert('請先選取資料檔！'); return; }
+            
+            modifyAttributeData(slot, name, 0, 0, '', 'delete');
+        });
+
+        // 修改屬性資料檔案 (核心邏輯)
+        async function modifyAttributeData(slot, name, w, h, base64Data, action) {
+            try {
+                if ((await dataFileHandle.queryPermission({ mode: 'readwrite' })) !== 'granted') {
+                    if ((await dataFileHandle.requestPermission({ mode: 'readwrite' })) !== 'granted') {
+                        alert('需要寫入權限才能修改檔案！'); return;
+                    }
+                }
+
+                const file = await dataFileHandle.getFile();
+                let text = await file.text();
+
+                // 1. 找到 Attributes 物件
+                const attrMatch = text.match(/var\s+Attributes\s*=\s*\{/);
+                if (!attrMatch) throw new Error('找不到 Attributes 物件定義');
+                const attrStartIndex = attrMatch.index + attrMatch[0].length;
+
+                // 2. 找到對應 Slot 的區塊 (例如 "1: {")
+                // 搜尋範圍從 Attributes 開始之後
+                const slotRegex = new RegExp(`^\\s*['"]?${slot}['"]?\\s*:\\s*\\{`, 'm');
+                const relativeSlotPos = text.slice(attrStartIndex).search(slotRegex);
+                
+                if (relativeSlotPos === -1) throw new Error(`找不到 Attributes 中位置 ${slot} 的定義`);
+                
+                const slotStartIndex = attrStartIndex + relativeSlotPos;
+                const openBraceIndex = text.indexOf('{', slotStartIndex); // Slot 的左大括號
+
+                // 3. 找到 Slot 的結尾括號
+                let braceCount = 0;
+                let slotEndIndex = -1;
+                for (let i = openBraceIndex; i < text.length; i++) {
+                    if (text[i] === '{') braceCount++;
+                    else if (text[i] === '}') braceCount--;
+                    if (braceCount === 0) { slotEndIndex = i; break; }
+                }
+                if (slotEndIndex === -1) throw new Error('無法解析 Slot 物件結尾');
+
+                // 4. 取得 Slot 內容並進行增刪修
+                const slotContent = text.slice(openBraceIndex + 1, slotEndIndex);
+                const entryRegex = new RegExp(`^\\s*['"]?${name}['"]?\\s*:\\s*\\{[^}]+\\},?[ \\t]*(\\r\\n|\\n|\\r)?`, 'm');
+
+                if (action === 'delete') {
+                    if (!entryRegex.test(slotContent)) { alert(`在位置 ${slot} 找不到屬性 "${name}"`); return; }
+                    if (!confirm(`確定要從位置 ${slot} 刪除屬性 "${name}" 嗎？`)) return;
+                    
+                    const newSlotContent = slotContent.replace(entryRegex, '');
+                    text = text.slice(0, openBraceIndex + 1) + newSlotContent + text.slice(slotEndIndex);
+                } else if (action === 'save') {
+                    const newEntry = `'${name}': { width: ${w}, height: ${h}, data: '${base64Data}' },`;
+                    if (entryRegex.test(slotContent)) { // 更新
+                        if (!confirm(`位置 ${slot} 已存在屬性 "${name}"，確定要覆蓋嗎？`)) return;
+                        const indentation = slotContent.match(entryRegex)[0].match(/^\s*/)[0];
+                        const newSlotContent = slotContent.replace(entryRegex, `${indentation}${newEntry}\n`);
+                        text = text.slice(0, openBraceIndex + 1) + newSlotContent + text.slice(slotEndIndex);
+                    } else { // 新增
+                        // 找到插入點 (最後一個非空白字元之後)
+                        let j = slotEndIndex - 1;
+                        while (j > openBraceIndex && /\s/.test(text[j])) j--;
+                        let prefix = (text[j] !== ',' && text[j] !== '{') ? ',' : '';
+                        const insertStr = `${prefix}\n        ${newEntry}\n    `;
+                        text = text.slice(0, j + 1) + insertStr + text.slice(slotEndIndex);
+                    }
+                }
+
+                const writable = await dataFileHandle.createWritable();
+                await writable.write(text);
+                await writable.close();
+
+                // 更新記憶體
+                if (typeof Attributes !== 'undefined') {
+                    if (!Attributes[slot]) Attributes[slot] = {};
+                    if (action === 'delete') delete Attributes[slot][name];
+                    else Attributes[slot][name] = { width: w, height: h, data: base64Data };
+                    updateAttrSelect();
+                }
+                alert(action === 'delete' ? `已刪除 "${name}"` : `已儲存 "${name}" 到位置 ${slot}！`);
+
+            } catch (err) {
+                alert('檔案操作失敗: ' + err.message);
+                console.error(err);
+            }
+        }
+
+        // --- 漂泊者屬性操作相關事件 ---
+
+        addDiffAttrBtn.addEventListener('click', () => {
+            const name = diffAttrNameInput.value.trim();
+            
+            if (!name) { alert('請輸入屬性名稱！'); return; }
+            if (!previewImage.src || previewImage.style.display === 'none') { alert('請先讀取圖片！'); return; }
+            if (!dataFileHandle) { alert('請先選取資料檔！'); return; }
+
+            if (typeof DifferentColorAttributeCoords === 'undefined' || !DifferentColorAttributeCoords[0]) {
+                alert('無法獲取漂泊者屬性座標資料 (DifferentColorAttributeCoords)！');
+                return;
+            }
+
+            if (typeof differentColorAttributeData !== 'undefined' && differentColorAttributeData.hasOwnProperty(name)) {
+                console.log(`漂泊者屬性 "${name}" 資料已存在，將進行更新流程。`);
+            }
+
+            const [x, y, w, h] = DifferentColorAttributeCoords[0];
+
+            const img = new Image();
+            img.onload = function() {
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, x, y, w, h, 0, 0, w, h);
+                const imageData = ctx.getImageData(0, 0, w, h);
+                const data = imageData.data;
+                
+                const bytes = [];
+                let byte = 0;
+                let bitCount = 0;
+                for (let i = 0; i < data.length; i += 4) {
+                    const avg = (data[i] + data[i + 1] + data[i + 2]) / 3;
+                    const bit = avg > 128 ? 1 : 0;
+                    byte = (byte << 1) | bit;
+                    bitCount++;
+                    if (bitCount === 8) { bytes.push(byte); byte = 0; bitCount = 0; }
+                }
+                if (bitCount > 0) { byte = byte << (8 - bitCount); bytes.push(byte); }
+
+                const u8 = new Uint8Array(bytes);
+                let binary = '';
+                for (let i = 0; i < u8.length; i++) binary += String.fromCharCode(u8[i]);
+                const base64Data = btoa(binary);
+
+                modifyDiffAttrData(name, w, h, base64Data, 'save');
+            };
+            img.src = previewImage.src;
+        });
+
+        deleteDiffAttrBtn.addEventListener('click', () => {
+            const name = diffAttrSelect.value;
+            if (!name) { alert('請先選擇要刪除的屬性！'); return; }
+            if (!dataFileHandle) { alert('請先選取資料檔！'); return; }
+            
+            modifyDiffAttrData(name, 0, 0, '', 'delete');
+        });
+
+        async function modifyDiffAttrData(name, w, h, base64Data, action) {
+            try {
+                if ((await dataFileHandle.queryPermission({ mode: 'readwrite' })) !== 'granted') {
+                    if ((await dataFileHandle.requestPermission({ mode: 'readwrite' })) !== 'granted') {
+                        alert('需要寫入權限才能修改檔案！'); return;
+                    }
+                }
+
+                const file = await dataFileHandle.getFile();
+                let text = await file.text();
+
+                if (!/var\s+differentColorAttributeData\s*=\s*\{/.test(text)) {
+                    if (action === 'delete') { alert('檔案中找不到 differentColorAttributeData 物件，無法刪除。'); return; }
+                    text += "\n\nvar differentColorAttributeData = {\n};\n";
+                }
+
+                const regex = new RegExp(`^\\s*['"]?${name}['"]?\\s*:\\s*\\{[^}]+\\},?[ \\t]*(\\r\\n|\\n|\\r)?`, 'm');
+                const match = text.match(regex);
+
+                if (action === 'delete') {
+                    if (!match) { alert(`找不到屬性 "${name}" 的資料，無法刪除。`); return; }
+                    if (!confirm(`確定要從檔案中刪除屬性 "${name}" 嗎？`)) return;
+                    text = text.replace(regex, '');
+                } else if (action === 'save') {
+                    const newEntryContent = `'${name}': { width: ${w}, height: ${h}, data: '${base64Data}' },`;
+                    if (match) {
+                        if (!confirm(`屬性 "${name}" 資料已存在，確定要覆蓋嗎？`)) return;
+                        const indentation = match[0].match(/^\s*/)[0];
+                        text = text.replace(regex, `${indentation}${newEntryContent}\n`);
+                    } else {
+                        const startRegex = /var\s+differentColorAttributeData\s*=\s*\{/;
+                        const matchStart = text.match(startRegex);
+                        const openBraceIndex = matchStart.index + matchStart[0].length - 1;
+                        let braceCount = 0, insertionIndex = -1;
+                        for (let i = openBraceIndex; i < text.length; i++) {
+                            if (text[i] === '{') braceCount++; else if (text[i] === '}') braceCount--;
+                            if (braceCount === 0) { insertionIndex = i; break; }
+                        }
+                        let j = insertionIndex - 1;
+                        while (j > openBraceIndex && /\s/.test(text[j])) j--;
+                        let prefix = (text[j] !== ',' && text[j] !== '{') ? ',' : '';
+                        const insertStr = `${prefix}\n    ${newEntryContent}\n`;
+                        text = text.slice(0, j + 1) + insertStr + text.slice(insertionIndex);
+                    }
+                }
+                const writable = await dataFileHandle.createWritable();
+                await writable.write(text);
+                await writable.close();
+
+                if (typeof differentColorAttributeData !== 'undefined') {
+                    if (action === 'delete') delete differentColorAttributeData[name];
+                    else if (action === 'save') differentColorAttributeData[name] = { width: w, height: h, data: base64Data };
+                    updateDiffAttrSelect();
+                }
+                alert(action === 'delete' ? `已刪除 "${name}"` : `已儲存 "${name}" 到檔案！`);
+            } catch (err) {
+                alert('檔案操作失敗: ' + err.message);
+                console.error(err);
+            }
+        }
+    </script>
+
+</body>
+</html>

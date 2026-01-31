@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DC角色卡片轉JSON</title>
+    <!-- Load coordinates -->
+    <script src="ocr-discord-coordinates.js"></script>
+    <!-- Load templates -->
+    <script src="ocr-discord-other-data.js"></script>
+    <script src="ocr-discord-supaffix-value-data.js"></script>
+    <!-- Load game data -->
+    <script src="game-data-other.js"></script>
+</head>
+<body>
+    <div>
+        <input type="file" id="imageInput" accept="image/*">
+    </div>
+
+    <div style="margin-top: 20px;">
+        <h3>預覽圖 (25%):</h3>
+        <img id="previewImage" style="display: none;">
+    </div>
+
+    <div style="margin-top: 20px;">
+        <h3>JSON 結果:</h3>
+        <textarea id="jsonResult" rows="10" style="width: 100%; box-sizing: border-box;"></textarea>
+    </div>
+
+    <script>
+        document.getElementById('imageInput').addEventListener('change', function(event) {
+            const file = event.target.files[0];
+
+            if (!file) {
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    const previewImage = document.getElementById('previewImage');
+                    previewImage.src = this.src;
+                    previewImage.style.display = 'block';
+                    previewImage.width = this.width * 0.25;
+
+                    extractData(img);
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        function extractData(imageObj) {
+            const jsonOutput = document.getElementById('jsonResult');
+            jsonOutput.value = '';
+
+            let uidString = '';
+
+            uidCoords.forEach((coord) => {
+                const [x, y, w, h] = coord;
+                const capturedBits = getCapturedBits(imageObj, x, y, w, h, true);
+
+                // Recognize
+                let bestDigit = '?';
+                let maxSimilarity = -1;
+
+                for (const [digit, template] of Object.entries(UID)) {
+                    if (template.width !== w || template.height !== h) {
+                        continue; 
+                    }
+                    
+                    const templateBits = base64ToBits(template.data, w * h);
+                    const similarity = compareBits(capturedBits, templateBits);
+                    
+                    if (similarity > maxSimilarity) {
+                        maxSimilarity = similarity;
+                        bestDigit = digit;
+                    }
+                }
+                
+                uidString += bestDigit;
+            });
+
+            // Resonator Recognition
+            let bestResonator = '?';
+            let maxResonatorSimilarity = -1;
+
+            if (resonatorCoords.length > 0) {
+                const [x, y, w, h] = resonatorCoords[0];
+                const capturedBits = getCapturedBits(imageObj, x, y, w, h, false);
+
+                for (const [name, template] of Object.entries(Resonator)) {
+                    if (template.width !== w || template.height !== h) continue;
+
+                    const templateBits = base64ToBits(template.data, w * h);
+                    const similarity = compareBits(capturedBits, templateBits);
+
+                    if (similarity > maxResonatorSimilarity) {
+                        maxResonatorSimilarity = similarity;
+                        bestResonator = name;
+                    }
+                }
+
+                if (bestResonator === '漂泊者女') {
+                    bestResonator = '漂泊者';
+                }
+
+                if (bestResonator === '漂泊者') {
+                    if (typeof DifferentColorAttributeCoords !== 'undefined' && DifferentColorAttributeCoords.length > 0) {
+                        const [ax, ay, aw, ah] = DifferentColorAttributeCoords[0];
+                        const attrCapturedBits = getCapturedBits(imageObj, ax, ay, aw, ah, false);
+
+                        let bestRoverAttr = '?';
+                        let maxRoverAttrSimilarity = -1;
+
+                        for (const [attrName, attrTemplate] of Object.entries(differentColorAttributeData)) {
+                            if (attrTemplate.width !== aw || attrTemplate.height !== ah) continue;
+
+                            const attrTemplateBits = base64ToBits(attrTemplate.data, aw * ah);
+                            const similarity = compareBits(attrCapturedBits, attrTemplateBits);
+
+                            if (similarity > maxRoverAttrSimilarity) {
+                                maxRoverAttrSimilarity = similarity;
+                                bestRoverAttr = attrName;
+                            }
+                        }
+
+                        if (bestRoverAttr !== '?') {
+                            if (bestRoverAttr === '衍射') {
+                                bestResonator = '漂泊者';
+                            } else {
+                                bestResonator = '漂泊者-' + bestRoverAttr;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Chain Level Recognition
+            let chainLevel = 0;
+            for (let i = 0; i < numberOfStarsCoords.length; i++) {
+                const [x, y, w, h] = numberOfStarsCoords[i];
+                const roiBits = getCapturedBits(imageObj, x, y, w, h, false);
+                
+                const templateName = (i + 1).toString();
+                const template = NumberOfStars[templateName];
+                
+                if (template) {
+                    const templateBits = base64ToBits(template.data, w * h);
+                    const overlap = compareActiveOverlap(roiBits, templateBits);
+
+                    if (overlap >= 0.6) {
+                        chainLevel = i + 1;
+                    } else {
+                        break;
+                    }
+                } else {
+                    break;
+                }
+            }
+
+            // Cost & Attributes Recognition
+            let echoList = [];
+            for (let i = 1; i <= 5; i++) {
+                let bestCost = '?';
+                let bestAttribute = '?';
+                let bestMainAffix = '?';
+                let mainAffixValue = null;
+
+                const coord = CostCoords[i.toString()];
+                
+                if (coord) {
+                    const [x, y, w, h] = coord;
+                    const capturedBits = getCapturedBits(imageObj, x, y, w, h, true);
+
+                    let maxCostSimilarity = -1;
+
+                    const templates = Cost[i];
+                    if (templates) {
+                        for (const [val, template] of Object.entries(templates)) {
+                            if (template.width !== w || template.height !== h) continue;
+                            
+                            const templateBits = base64ToBits(template.data, w * h);
+                            const similarity = compareBits(capturedBits, templateBits);
+
+                            if (similarity > maxCostSimilarity) {
+                                maxCostSimilarity = similarity;
+                                bestCost = val;
+                            }
+                        }
+                    }
+                }
+
+                // Attributes Recognition
+                const attrCoord = AttributesCoords[i.toString()];
+                if (attrCoord) {
+                    const [x, y, w, h] = attrCoord;
+                    const capturedBits = getCapturedBits(imageObj, x, y, w, h, false);
+
+                    let maxAttrSimilarity = -1;
+                    const templates = Attributes[i];
+                    if (templates) {
+                        for (const [name, template] of Object.entries(templates)) {
+                            if (template.width !== w || template.height !== h) continue;
+                            
+                            const templateBits = base64ToBits(template.data, w * h);
+                            const similarity = compareBits(capturedBits, templateBits);
+
+                            if (similarity > maxAttrSimilarity) {
+                                maxAttrSimilarity = similarity;
+                                bestAttribute = name;
+                            }
+                        }
+                    }
+                }
+
+                // MainAffix Recognition
+                const mainAffixCoord = MainAffixCoords[i.toString()];
+                if (mainAffixCoord) {
+                    const [x, y, w, h] = mainAffixCoord;
+                    const capturedBits = getCapturedBits(imageObj, x, y, w, h, true);
+
+                    let maxMainAffixSimilarity = -1;
+                    const templates = MainAffix[i];
+                    if (templates) {
+                        for (const [name, template] of Object.entries(templates)) {
+                            if (template.width !== w || template.height !== h) continue;
+
+                            const templateBits = base64ToBits(template.data, w * h);
+                            const similarity = compareBits(capturedBits, templateBits);
+
+                            if (similarity > maxMainAffixSimilarity) {
+                                maxMainAffixSimilarity = similarity;
+                                bestMainAffix = name;
+                            }
+                        }
+                    }
+                }
+
+                // SupAffix Recognition
+                let supAffixList = [];
+                for (let j = 1; j <= 5; j++) {
+                    const saKey = `${i}_${j}`;
+                    const saCoord = SupAffixCoords[saKey];
+                    
+                    if (saCoord) {
+                        const [x, y, w, h] = saCoord;
+                        const capturedBits = getCapturedBits(imageObj, x, y, w, h, true);
+
+                        let bestSAName = '?';
+                        let maxSASimilarity = -1;
+
+                        const saTemplates = SupAffix[saKey];
+                        if (saTemplates) {
+                            for (const [name, template] of Object.entries(saTemplates)) {
+                                if (template.width !== w || template.height !== h) continue;
+                                
+                                const templateBits = base64ToBits(template.data, w * h);
+                                const similarity = compareBits(capturedBits, templateBits);
+
+                                if (similarity > maxSASimilarity) {
+                                    maxSASimilarity = similarity;
+                                    bestSAName = name;
+                                }
+                            }
+                        }
+                        
+                        if (bestSAName !== '?') {
+                            let bestSAValue = '?';
+                            const saValCoord = SupAffixNumberCoords[saKey];
+
+                            if (saValCoord && typeof allSupAffixValue !== 'undefined' && allSupAffixValue[saKey]) {
+                                const [vx, vy, vw, vh] = saValCoord;
+                                const vCapturedBits = getCapturedBits(imageObj, vx, vy, vw, vh, true);
+
+                                let maxValSimilarity = -1;
+                                const possibleValues = affixValueRanges[bestSAName];
+                                const valTemplates = allSupAffixValue[saKey];
+
+                                if (possibleValues && valTemplates) {
+                                    for (const val of possibleValues) {
+                                        const template = valTemplates[val];
+                                        if (template) {
+                                            if (template.width !== vw || template.height !== vh) continue;
+
+                                            const templateBits = base64ToBits(template.data, vw * vh);
+                                            const similarity = compareBits(vCapturedBits, templateBits);
+
+                                            if (similarity > maxValSimilarity) {
+                                                maxValSimilarity = similarity;
+                                                bestSAValue = val;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            supAffixList.push({ "Name": bestSAName, "Value": bestSAValue });
+                        }
+                    }
+                }
+
+                if (bestCost !== '?' && bestMainAffix !== '?') {
+                    if (mainAffixFixedValues[bestCost] && mainAffixFixedValues[bestCost][bestMainAffix]) {
+                        mainAffixValue = mainAffixFixedValues[bestCost][bestMainAffix];
+                    }
+                }
+
+                echoList.push({ 
+                    "Cost": bestCost, 
+                    "Attributes": bestAttribute,
+                    "MainAffix": {
+                        "Name": bestMainAffix,
+                        "Value": mainAffixValue
+                    },
+                    "SupAffix": supAffixList
+                });
+            }
+
+            const result = { 
+                "UID": uidString,
+                "Resonator": bestResonator,
+                "NumberOfStars": chainLevel,
+                "EchoList": echoList
+            };
+            jsonOutput.value = JSON.stringify(result, null, 4);
+        }
+
+        function getCapturedBits(imageObj, x, y, w, h, inverted = true) {
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(imageObj, x, y, w, h, 0, 0, w, h);
+            const imageData = ctx.getImageData(0, 0, w, h);
+            return binarize(imageData, inverted);
+        }
+
+        function binarize(imageData, inverted = true) {
+            const data = imageData.data;
+            const bits = [];
+            const threshold = 128; // Threshold for binarization (0-255)
+
+            for (let i = 0; i < data.length; i += 4) {
+                const r = data[i];
+                const g = data[i + 1];
+                const b = data[i + 2];
+                // Simple grayscale
+                const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+                const val = gray >= threshold ? 1 : 0;
+                bits.push(inverted ? (1 - val) : val);
+            }
+            return bits;
+        }
+
+        function base64ToBits(base64Str, length) {
+            const binaryString = atob(base64Str);
+            const bits = [];
+            for (let i = 0; i < binaryString.length; i++) {
+                const byte = binaryString.charCodeAt(i);
+                for (let j = 7; j >= 0; j--) {
+                    if (bits.length < length) {
+                        bits.push((byte >> j) & 1);
+                    }
+                }
+            }
+            return bits;
+        }
+
+        function compareBits(bits1, bits2) {
+            if (bits1.length !== bits2.length) return 0;
+            let matchCount = 0;
+            for (let i = 0; i < bits1.length; i++) {
+                if (bits1[i] === bits2[i]) {
+                    matchCount++;
+                }
+            }
+            return matchCount / bits1.length;
+        }
+
+        function compareActiveOverlap(capturedBits, templateBits) {
+            let onPixels = 0;
+            let matchPixels = 0;
+            for (let j = 0; j < templateBits.length; j++) {
+                if (templateBits[j] === 1) {
+                    onPixels++;
+                    if (capturedBits[j] === 1) matchPixels++;
+                }
+            }
+            return onPixels > 0 ? matchPixels / onPixels : 0;
+        }
+    </script>
+</body>
+</html>
